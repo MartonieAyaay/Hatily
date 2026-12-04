@@ -1,0 +1,26 @@
+# Flutter / Dart
+.dart_tool/
+.packages
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+build/
+coverage/
+*.iml
+.idea/
+.vscode/
+.DS_Store
+
+# Native llama.cpp builds and models
+*.gguf
+*.so
+*.dylib
+*.dll
+
+# Local secrets
+.env
+
+# Per-developer Supabase project settings
+config/supabase.json
+config/mock_users.json
