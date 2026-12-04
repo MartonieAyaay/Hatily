@@ -1,15 +1,22 @@
 # Hatily
 
-Split the bill with your group. One person makes a reusable **Hatily group**, anyone sets up a bill by scanning the receipt or typing items, everyone taps the items they had, and a map shows who owes whom.
+Split the bill with your group. One person makes a reusable **Hatily group**, anyone sets up a **session** (a dinner night, a trip) by scanning the receipt or typing items, everyone taps the items they had, and a map shows who owes whom.
 
+- **Home:** a dashboard with what friends owe you and what you owe across all groups, shortcuts, and your groups with your balance in each.
 - **Groups:** reusable, joined with a 6-letter invite code.
-- **Bills:** scan a receipt or add items by hand. The receipt text is kept so anyone can read it. Only the person who set up the bill can change its items or close it.
+- **Sessions:** scan a receipt or add items by hand. The receipt text is kept so anyone can read it. Only the person who set up the session can change its items or close it.
+  - **Overview** at the top: what's still owed as "paid/left to pay" per person, plus who has paid and who hasn't.
+  - **Per item:** who had it (stacked avatars), your share, an **Unpaid ▾ / Paid** button to pay for just that item, the way you paid (e.g. GCash) and a link to your proof, and receipt photos attached to the item.
+  - **Ways to pay:** the session maker ticks the accepted methods (Cash, GCash, Maya, …); people pick one when they pay.
+  - **Choose who's in the ambagan:** the session maker (or head) ticks who chips in for every item on one screen.
 - **Profiles:** everyone picks their own name, plus an emoji avatar and color or a photo. Nobody needs an email or password; accounts are anonymous.
 - **Head user controls** (Group settings):
-  - *Who can change what people owe:* **Everyone** (each person ticks their own items and records their own payments) or **Only me** (only the head, and whoever set up the bill).
-  - *Ask for proof of payment:* when this is on, a payment can't be saved without a photo or screenshot. This is enforced by the database, not just the app.
+  - *Who can change what people owe:* **Everyone** (each person ticks their own items and records their own payments) or **Only me** (only the head, and whoever set up the session).
+  - *When someone pays, is it done?* **I check it first** (payments wait until the head confirms; only the head can) or **Paid means done** (payments count straight away).
+  - *Ask for proof of payment:* when this is on, a payment can't be saved without a photo or screenshot.
+  - All three are enforced by the database, not just the app.
 - **Who owes who map:** avatars sit on a circle, with arrows pointing to the person who should be paid, labelled with the amount. Debts between the same two people cancel out. The same information is listed in words underneath.
-- **UI:** green Material 3 theme, large text, 56 px+ tap targets, light and dark mode, and screen-reader labels.
+- **UI:** light, finance-app style green theme (white cards on grey, gradient balance cards, pill buttons), large text, 48 px+ tap targets and screen-reader labels.
 
 ## Receipt scanning: offline, free, every device
 
@@ -40,7 +47,17 @@ flutter test
 
 1. Create a project at supabase.com.
 2. Go to **Authentication → Sign In / Providers** and turn on **Anonymous sign-ins**.
-3. In **SQL Editor**, run [supabase/migrations/0001_init.sql](supabase/migrations/0001_init.sql), then [0002_grants.sql](supabase/migrations/0002_grants.sql). They create the tables, row-level security, realtime, storage buckets and API grants.
+3. In **SQL Editor**, run each file in [supabase/migrations/](supabase/migrations/) in order:
+
+   | File | Adds |
+   |---|---|
+   | `0001_init.sql` | tables, row-level security, realtime, storage buckets |
+   | `0002_grants.sql` | API grants for signed-in users |
+   | `0003_payment_methods_and_item_receipts.sql` | ways to pay, receipt photos on items |
+   | `0004_item_payments.sql` | paying for a single item |
+   | `0005_payment_approval.sql` | the head's "payments need approval" setting |
+
+   Each file only needs to run once. New files are added for later changes, so run any you haven't run yet.
 4. Copy `config/supabase.example.json` to `config/supabase.json` (git-ignored), fill in your project URL and publishable key, and pass it with `--dart-define-from-file=config/supabase.json`. Or pass the values directly:
 
 ```sh
@@ -62,6 +79,27 @@ flutter run -d web-server --web-hostname 0.0.0.0 --web-port 8080 --dart-define=S
 ```
 
 Then open `http://<your PC's IP>:8080` on the phone.
+
+`flutter run` uses a lot of memory. A lighter option is to build once and serve the files:
+
+```sh
+flutter build web --release --dart-define-from-file=config/supabase.json
+python scripts/serve.py        # http://localhost:8080, also reachable from your phone
+```
+
+`serve.py` tells browsers not to cache, so after each rebuild a normal refresh shows the new version.
+
+### Demo data
+
+[scripts/mock_users.py](scripts/mock_users.py) fills Supabase with pretend people so you can see the app with real-looking data. It reads `config/supabase.json` and keeps the mock accounts in `config/mock_users.json` (git-ignored).
+
+```sh
+python scripts/mock_users.py                  # demo group "Barkada Dinners", prints its invite code
+python scripts/mock_users.py extras           # ways to pay and an item receipt
+python scripts/mock_users.py add-me           # after you join: puts you on some items, so you owe people
+python scripts/mock_users.py fill-group CODE  # fill a group YOU made (you're head) with friends and sessions
+python scripts/mock_users.py cleanup          # delete the demo group
+```
 
 On web, receipts are read with Tesseract.js in the browser ([web/ocr.js](web/ocr.js)). The first scan downloads about 15 MB of OCR data, which the browser then caches. The local LLM step and the model download are hidden on web.
 
@@ -113,13 +151,16 @@ lib/
   logic/split_calculator.dart  integer-cent splitting and pairwise netting (pure Dart)
   models/models.dart
   receipt/                   offline OCR → rows → regex → local LLM pipeline
-  ui/theme.dart              green, large-type theme
+  ui/theme.dart              green finance-style theme and extra colors (HatilyColors)
+  ui/session_overview.dart   paid/left, paid and not-paid panels at the top of a session
   ui/debt_map.dart           the who-owes-who map
-  ui/screens/                home, group, bill, scan review, settings, profile, model download
-supabase/migrations/         schema + row-level security
-test/                        parser, row grouping and split math tests
+  ui/payment_methods.dart    ways-to-pay checkboxes
+  ui/screens/                home, group, session, ambagan, scan review, settings, profile, model download
+supabase/migrations/         schema + row-level security, run in order
+scripts/                     Vercel build, local server, demo data
+test/                        parser, row grouping, split math and theme tests
 ```
 
 ## How splitting works
 
-Each item is split equally between the people ticked on it. Amounts are worked out in whole cents, and leftover cents go to sharers in a fixed order, so the shares always add up exactly to the bill. Confirmed payments to the payer reduce what each person owes. A payment stays "waiting" until the person who received it (or the head user) taps **Yes, I got it**. Items nobody has ticked are flagged rather than silently split.
+Each item is split equally between the people ticked on it. Amounts are worked out in whole cents, and leftover cents go to sharers in a fixed order, so the shares always add up exactly to the bill. Confirmed payments to the payer reduce what each person owes. If the group needs approval, a payment stays "waiting" until the head confirms it; otherwise it counts straight away. Items nobody has ticked are flagged rather than silently split.
